@@ -365,7 +365,8 @@ app.post("/api/chat/:id", route(async (is, req) => {
   const j = await judgeChat(is, c, msg);
   if (j) console.log(`[decide] ${j.source} ${j.ms}ms ${c.name}: ${j.intent} → ${LEVELS[j.level]}${j.unsafe ? " UNSAFE" : ""}`);
   // plain insults aren't filtered: they land, hurt, and are remembered. Anything else flagged (sexual, real-world politics…) is ignored.
-  if (j?.unsafe && j.intent === "冒犯或贬低") j.level = 0;
+  // (the decision model's "unsafe" also covers abuse, and it often reads a put-down as "teasing")
+  if (j?.unsafe && (j.intent === "冒犯或贬低" || j.intent === "开玩笑调侃" || j.level <= 1)) j.level = 0;
   else if (j?.unsafe) {
     return { ok: true, reply: `${c.name}歪着脑袋：诶？这种话我听不懂啦……我们聊点别的吧？`, emotion: "nervous", budget: is.chatBudget[c.id], effect: { blocked: true } };
   }
