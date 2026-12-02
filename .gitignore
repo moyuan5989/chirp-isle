@@ -1,0 +1,17 @@
+# deps / build
+node_modules/
+dist/
+
+# secrets — never commit
+.env
+.env.*
+!.env.example
+
+# runtime state (player islands, spend ledger, distillation logs) and logs
+data/
+logs/
+*.log
+
+# local scratch
+scratch/
+.DS_Store
