@@ -261,7 +261,7 @@ const ChatZ = z.object({
   emotion: z.enum(EMOTIONS as [Emotion, ...Emotion[]]),
 });
 
-export async function chatReply(is: Island, c: Character, history: { role: "user" | "assistant"; text: string }[]) {
+export async function chatReply(is: Island, c: Character, history: { role: "user" | "assistant"; text: string }[], judged?: { intent: string; feeling: string }) {
   const rels = is.characters.filter((o) => o.id !== c.id).map((o) => {
     const e = edge(is, c.id, o.id);
     return `${o.name}：${STAGE_LABEL[e.stage]}${e.bondText ? `（${e.bondText}）` : ""}，${opinionTier(opinion(is, c.id, o.id)).label}${e.crush ? "（暗恋中！）" : ""}`;
@@ -275,7 +275,8 @@ ${charCard(is, c)}
 
 规则：回复要短，像真人发消息；保持你的说话方式，但不用每句都带口头禅或怪癖；可以提到岛上的人和最近的事；不知道的事就说不知道，或者随口猜一下；不要抖机灵，不要变成助手，不要给建议清单。`;
   const transcript = history.slice(-10).map((h) => `${h.role === "user" ? "岛主" : c.name}：${h.text}`).join("\n");
-  const user = `聊天记录：\n${transcript}\n\n请写${c.name}的下一句回复。`;
+  const feel = judged ? `\n\n（已经定好的：岛主这句话的意思是「${judged.intent}」，${c.name}听了「${judged.feeling}」。回复的语气和 emotion 要符合这个感受，但不要直接说出这几个字。）` : "";
+  const user = `聊天记录：\n${transcript}${feel}\n\n请写${c.name}的下一句回复。`;
   return structured(ChatZ, sys, user, { island: is, maxTokens: 1500, tag: "chat" });
 }
 

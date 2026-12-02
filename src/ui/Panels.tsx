@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import type { Character, Emotion } from "../../shared/types";
 import { BOND_LABEL, FOODS, GIFTS, ITEMS, LOC, STAGE_LABEL, opinionTier, personalityType } from "../../shared/content";
 import { Avatar } from "../art/Avatar";
@@ -190,7 +190,7 @@ export function LevelUpModal({ is, charId, onClose, onReaction }: { is: CState; 
 }
 
 /* ---------------- chat ---------------- */
-type Msg = { role: "user" | "assistant"; text: string; emotion?: Emotion };
+type Msg = { role: "user" | "assistant"; text: string; emotion?: Emotion; note?: { text: string; tone: "pos" | "neg" | "mid" } };
 export function ChatSheet({ is, charId, onClose }: { is: CState; charId: string; onClose: () => void }) {
   const c = charById(is, charId);
   const [hist, setHist] = useState<Msg[]>([]);
@@ -213,7 +213,10 @@ export function ChatSheet({ is, charId, onClose }: { is: CState; charId: string;
     setBusy(true);
     try {
       const r = await api<any>(`/api/chat/${charId}`, { message: m });
-      setHist((h) => [...h, { role: "assistant", text: r.reply, emotion: r.emotion }]);
+      const fx = r.effect;
+      const note: Msg["note"] = fx?.blocked ? { text: "这句话没有被理会", tone: "mid" }
+        : fx ? { text: `${c.name}${fx.feeling}`, tone: fx.level >= 3 ? "pos" : fx.level <= 1 ? "neg" : "mid" } : undefined;
+      setHist((h) => [...h, { role: "assistant", text: r.reply, emotion: r.emotion, note }]);
       setBudget(r.budget);
       setEmo(r.emotion);
       setKey((k) => k + 1);
@@ -228,7 +231,12 @@ export function ChatSheet({ is, charId, onClose }: { is: CState; charId: string;
       <div className="chat">
         <div className="chat-log" ref={log}>
           {hist.length === 0 && <div className="muted" style={{ textAlign: "center", padding: 20 }}>{c.name}正看着你，好像在等你先开口。<br />（TA 会记得你们聊过的话）</div>}
-          {hist.map((m, i) => <div key={i} className={cx("msg", m.role === "user" ? "me" : "them")}>{m.text}</div>)}
+          {hist.map((m, i) => (
+            <Fragment key={i}>
+              <div className={cx("msg", m.role === "user" ? "me" : "them")}>{m.text}</div>
+              {m.note && <div className={cx("msg-note", m.note.tone)}>{m.note.tone === "pos" ? "♥ " : m.note.tone === "neg" ? "💧 " : ""}{m.note.text}</div>}
+            </Fragment>
+          ))}
           {busy && <div className="msg them"><span className="typing"><i /><i /><i /></span></div>}
         </div>
         <div className="row">

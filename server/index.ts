@@ -8,7 +8,7 @@ import { PRESETS } from "../shared/presets";
 import { ITEMS, LOC, BODY_COLORS, HAIR_COLORS } from "../shared/content";
 import { load, markDirty, reset, validSid, recentlyActive, flushNow } from "./store";
 import { tick, initDay, forceNextMorning, skipAhead } from "./sim";
-import { remember, applyBond,
+import { remember, applyBond, addXp,
   abs, addCharacter, removeCharacter, getChar, chron, toast, stageOf, type NewCharInput,
 } from "./engine";
 import { createScene, resolveScene, pendingScenes, lockedIds } from "./director";
@@ -16,7 +16,8 @@ import { TPL } from "./templates";
 import { resolveRequest, feed, levelUpReward } from "./requests";
 import { writeScene, writeNews, writeMind, fallbackNews, designCharacter, chatReply, fallbackScript } from "./writer";
 import { llmEnabled, llmStats, canCall } from "./llm";
-import { pick, shuffle } from "./util";
+import { pick, shuffle, clamp } from "./util";
+import { judgeChat, CHAT_EFFECT, LEVELS } from "./decide";
 
 const PORT = Number(process.env.PORT || 4580);
 const app = express();
@@ -360,11 +361,19 @@ app.post("/api/chat/:id", route(async (is, req) => {
     return { ok: true, reply: `${c.name}打了个大哈欠：今天聊太多了，明天再来找我玩吧！`, emotion: "sleepy", budget: 0 };
   }
   is.chatBudget[c.id] = (is.chatBudget[c.id] ?? 8) - 1;
+  // the engine decides how the message lands (decision model → dice), the writer performs it
+  const j = await judgeChat(is, c, msg);
+  if (j) console.log(`[decide] ${j.source} ${j.ms}ms ${c.name}: ${j.intent} → ${LEVELS[j.level]}${j.unsafe ? " UNSAFE" : ""}`);
+  // plain insults aren't filtered: they land, hurt, and are remembered. Anything else flagged (sexual, real-world politics…) is ignored.
+  if (j?.unsafe && j.intent === "冒犯或贬低") j.level = 0;
+  else if (j?.unsafe) {
+    return { ok: true, reply: `${c.name}歪着脑袋：诶？这种话我听不懂啦……我们聊点别的吧？`, emotion: "nervous", budget: is.chatBudget[c.id], effect: { blocked: true } };
+  }
   const hist = (is.chats[c.id] ??= []);
   hist.push({ role: "user", text: msg });
   let reply = "", emotion: any = "neutral";
   try {
-    const r = await chatReply(is, c, hist);
+    const r = await chatReply(is, c, hist, j ? { intent: j.intent, feeling: LEVELS[j.level] } : undefined);
     reply = r.reply.slice(0, 120);
     emotion = r.emotion;
   } catch {
@@ -373,12 +382,23 @@ app.post("/api/chat/:id", route(async (is, req) => {
   }
   hist.push({ role: "assistant", text: reply, emotion });
   if (hist.length > 30) hist.splice(0, hist.length - 30);
-  c.needs.social = Math.min(100, c.needs.social + 6);
-  if (hist.filter((h) => h.role === "user").length % 3 === 1) {
-    c.memories.push({ day: is.day, text: `岛主来找我聊天，说：“${msg.slice(0, 24)}”` });
-    if (c.memories.length > 14) c.memories.shift();
+  const short = msg.slice(0, 24);
+  if (j) {
+    const fx = CHAT_EFFECT[j.level];
+    c.stress = clamp(c.stress + fx.stress, 0, 100);
+    c.needs.social = clamp(c.needs.social + fx.social, 0, 100);
+    c.needs.fun = clamp(c.needs.fun + fx.fun, 0, 100);
+    if (fx.xp) addXp(is, c.id, fx.xp);
+    // strong reactions are remembered (and come up in the nightly reflection); otherwise every third message
+    if (j.level <= 1 && (j.intent === "冒犯或贬低" || j.intent === "开玩笑调侃")) remember(is, c.id, `岛主说了${j.level === 0 ? "很伤人" : "让我不舒服"}的话：“${short}”`);
+    else if (j.intent === "表白或示爱") remember(is, c.id, `岛主对我说：“${short}”，我${j.level >= 3 ? "心里怦怦跳" : "不知道怎么回应"}`);
+    else if (j.intent === "夸奖" && j.level >= 3) remember(is, c.id, `岛主夸我：“${short}”`);
+    else if (hist.filter((h) => h.role === "user").length % 3 === 1) remember(is, c.id, `岛主来找我聊天，说：“${short}”`);
+  } else {
+    c.needs.social = Math.min(100, c.needs.social + 6);
+    if (hist.filter((h) => h.role === "user").length % 3 === 1) remember(is, c.id, `岛主来找我聊天，说：“${short}”`);
   }
-  return { ok: true, reply, emotion, budget: is.chatBudget[c.id] };
+  return { ok: true, reply, emotion, budget: is.chatBudget[c.id], effect: j ? { level: j.level, feeling: LEVELS[j.level], intent: j.intent } : null };
 }, { tick: false }));
 
 app.post("/api/chat/:id/history", route((is, req) => {

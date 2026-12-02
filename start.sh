@@ -5,6 +5,7 @@ mkdir -p data logs
 if [ ! -d dist ] || [ -n "$(find src shared index.html -newer dist -type f 2>/dev/null | head -1)" ]; then
   echo "building client…"; npx vite build >/dev/null || exit 1
 fi
+./decider/start.sh   # optional local decision model; no-op unless DECIDER_PYTHON is set in .env
 if [ -f logs/supervisor.pid ] && kill -0 "$(cat logs/supervisor.pid)" 2>/dev/null; then
   echo "already running (pid $(cat logs/supervisor.pid)). use ./stop.sh first"; exit 0
 fi

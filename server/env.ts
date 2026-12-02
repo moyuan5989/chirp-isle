@@ -11,7 +11,9 @@ function load(file: string, only?: Set<string>) {
   for (const line of fs.readFileSync(file, "utf8").split("\n")) {
     const m = line.match(/^\s*([A-Z0-9_]+)\s*=\s*(.*)\s*$/);
     if (!m || (only && !only.has(m[1]))) continue;
-    if (process.env[m[1]] === undefined) process.env[m[1]] = m[2].replace(/^["']|["']$/g, "");
+    const raw = m[2].trim();
+    const q = raw.match(/^(["'])(.*)\1/); // quoted: take it verbatim; bare: drop a trailing " # comment"
+    if (process.env[m[1]] === undefined) process.env[m[1]] = q ? q[2] : raw.replace(/\s+#.*$/, "");
   }
 }
 

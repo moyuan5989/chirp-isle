@@ -5,6 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { z } from "zod";
 import { structured } from "../server/llm";
+import { INTENTS, LEVELS } from "../server/decide"; // the game asks the same questions
 
 const [dir, maxTrainArg] = process.argv.slice(2);
 const OUT = path.join(dir, "decisions");
@@ -33,8 +34,7 @@ for (let i = 0, n = 0; i < trainRows.length && n < maxTrain; i += 3) { // stride
   const c = ctxOf(`tr${i}`, "train", u); if (c && c.others.length >= 2) { ctxs.push(c); n++; }
 }
 
-export const INTENTS = ["夸奖", "关心问候", "开玩笑调侃", "冒犯或贬低", "表白或示爱", "打听八卦", "请求帮忙", "闲聊日常"] as const;
-export const LEVELS = ["很难过或生气", "有点不舒服", "没什么感觉", "有点开心", "很开心"] as const;
+
 const GROUND = ["没问题（寒暄，或说的事有依据）", "编造了没发生的事或不存在的人", "说话对象或称呼和关系不符", "把时间或场合说错了"] as const;
 const PLACES = ["海边", "咖啡馆", "森林", "码头钓鱼", "山丘看星星", "市场"];
 
